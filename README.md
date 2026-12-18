@@ -225,7 +225,7 @@ page walks through the loop on a two-layer column.
 
 * The [documentation](https://NumericalEarth.github.io/NumericalRadiation.jl/dev/) has a quickstart, the physics and numerics behind each scheme, and a library of every user-facing object and function.
 * [Issues](https://github.com/NumericalEarth/NumericalRadiation.jl/issues) and [pull requests](https://github.com/NumericalEarth/NumericalRadiation.jl/pulls) record problems we've found, how we solved them, and what we're working on.
-* The [NumericalEarth slack](https://join.slack.com/t/numericalearth/shared_invite/zt-3pwpvky4k-XX7RkgQgHLIUt~wtwGXN~Q) is a good place to ask questions.
+* The [NumericalEarth slack](https://tally.so/r/OQPdEg) is a good place to ask questions.
 
 ## Running the tests
 
