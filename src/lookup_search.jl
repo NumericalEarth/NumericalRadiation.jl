@@ -89,7 +89,11 @@ end
     # `offset`, so the index enters only as an address: Reactant differentiates a truncated
     # index as if it were the identity, which would cancel the weight's derivative.
     @inbounds weight = (x - grid[i₀]) / (grid[i₀ + 1] - grid[i₀])
-    return i₀, i₀ + 1, clamp(weight, zero(weight), one(weight))
+    # Bound the weight at the two ends of the table only: a clamp to [0, 1] would tie at every
+    # interior node, where its reverse derivative is zero.
+    @inbounds weight = ifelse(x <= grid[begin], zero(weight), weight)
+    @inbounds weight = ifelse(x >= grid[end], one(weight), weight)
+    return i₀, i₀ + 1, weight
 end
 
 # Strategies that index directly need uniformly spaced axes

@@ -80,3 +80,63 @@ end
         end
     end
 end
+
+# At an interior node the interpolant has a kink. Either one-sided slope is a valid derivative there; zero is not.
+@inline function lookup_value(model::EcCKDTabulatedGasOpticsModel, query, ::Val{:pressure})
+    stencil = gas_optics_stencil(model, query, 251.0, 2e-3)
+    return longwave_optical_depth(model, 1, (; dry_air = 1.0, H₂O = 1.0), stencil)
+end
+
+@inline function lookup_value(model::EcCKDTabulatedGasOpticsModel, query, ::Val{:temperature})
+    stencil = gas_optics_stencil(model, 30_000.0, query, 1e-3)
+    return longwave_optical_depth(model, 1, (; dry_air = 1.0, H₂O = 1.0), stencil)
+end
+
+@inline function lookup_value(model::EcCKDTabulatedGasOpticsModel, query, ::Val{:water_vapor})
+    stencil = gas_optics_stencil(model, 30_000.0, 251.0, query)
+    return longwave_optical_depth(model, 1, (; dry_air = 1.0, H₂O = 1.0), stencil)
+end
+
+@inline lookup_value(model, query, ::Val{:source}) = lookup_value(model, query)
+
+struct TableAxis{M, A}
+    model :: M
+    axis :: A
+end
+
+NumericalRadiation.Adapt.@adapt_structure TableAxis
+
+@inline lookup_value(table::TableAxis, query) = lookup_value(table.model, query, table.axis)
+
+@testset "Reactant lookup derivatives at the table nodes" begin
+    pressure = [10_000.0, 20_000.0, 40_000.0, 80_000.0]
+    temperature = [200.0, 220.0, 240.0, 260.0, 280.0]
+    water_vapor = [1e-4, 1e-3, 1e-2, 1e-1]
+    convex(n) = [Float64(i)^2 for i in 1:n]
+    absorption = [i^2 + j^2 for g in 1:1, gas in 1:2, i in 1:4, j in 1:5] .* 1.0
+    vapor_absorption = [i^2 + j^2 + k^2 for g in 1:1, i in 1:4, j in 1:5, k in 1:4] .* 1.0
+    tables(search, grid) = EcCKDTabulatedGasOpticsModel(; names = (:dry_air, :H₂O), pressure_grid = pressure, temperature_grid = grid,
+                                                        longwave_absorption = absorption, shortwave_absorption = absorption,
+                                                        water_vapor_mole_fraction_grid = water_vapor,
+                                                        longwave_water_vapor_absorption = vapor_absorption,
+                                                        shortwave_water_vapor_absorption = vapor_absorption,
+                                                        longwave_source_temperature_grid = temperature,
+                                                        longwave_source_table = reshape(convex(5), 1, 5), lookup_search = search)
+    by_pressure = permutedims(repeat(temperature, 1, 4))
+    for search in (FixedBinarySearch(), DirectIndexing()), (layout, grid) in (("vector", temperature), ("matrix", by_pressure)),
+        (axis, nodes) in ((:source, temperature), (:temperature, temperature), (:water_vapor, water_vapor), (:pressure, pressure))
+        table = TableAxis(tables(search, grid), Val(axis))
+        inside = nodes[2:end-1]
+        queries = vcat(inside, inside .* 1.003)
+        slope(x, s) = (h = s * 1e-6 * x; (lookup_value(table, x + h)^2 - lookup_value(table, x)^2) / h)
+        right, left = slope.(queries, 1), slope.(queries, -1)
+        rtable, rqueries = Reactant.to_rarray(table), Reactant.to_rarray(queries)
+        output = Reactant.to_rarray(zero(queries))
+        reverse = Reactant.@compile raise=true raise_first=true lookup_gradient!(output, zero(output), rqueries, zero(rqueries), rtable)
+        _, gradient = reverse(output, zero(output), rqueries, zero(rqueries), rtable)
+        gradient = Array(gradient)
+        println(nameof(typeof(search)), " ", layout, " ", axis, " reverse ", gradient, " left ", left, " right ", right); flush(stdout)
+        @test all(isapprox(g, l; rtol = 1e-4) || isapprox(g, r; rtol = 1e-4) for (g, l, r) in zip(gradient, left, right))
+        @test Array(output) ≈ lookup_value.(Ref(table), queries)
+    end
+end

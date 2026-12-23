@@ -366,7 +366,9 @@ end
     @inbounds step = log(grid[begin + 1]) - log(grid[begin])
     @inbounds offset = (log(max(x, grid[begin])) - log(grid[begin])) / step
     lower = clamped_lower_index(offset, length(grid) - 2)
-    weight = clamp(offset - lower, zero(offset), one(offset))
+    # `offset` is nonnegative and `lower` is its integer part, so only the last node bounds the weight.
+    # A clamp to [0, 1] would tie at every interior node, where its reverse derivative is zero.
+    weight = ifelse(offset >= length(grid) - 1, one(offset), offset - lower)
     return firstindex(grid) + lower, firstindex(grid) + lower + 1, weight
 end
 
