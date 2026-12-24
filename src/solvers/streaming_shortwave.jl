@@ -61,16 +61,40 @@ Base.eltype(::ShortwaveColumnScratch{V}) where V = eltype(V)
 """
 $(TYPEDSIGNATURES)
 
-Add the `weight`-scaled fluxes of g point `g` to `flux_up` and `flux_down`
-(length `Nz + 1`, top down), by the two-stream adding method of
-[`streaming_shortwave_fluxes!`](@ref) with scalar `direct_albedo` and
-`diffuse_albedo`; `μ₀` is clamped to `√eps(FT)` here.
+The cosine of the solar zenith angle that the adding method uses, `max(μ₀, √eps(FT))`.
 """
-@inline function add_shortwave_gpoint_fluxes!(flux_up, flux_down, layer_optics, g, weight,
-                                              μ₀, toa_irradiance, direct_albedo, diffuse_albedo,
-                                              Nz, scratch::ShortwaveColumnScratch)
+@inline shortwave_zenith_cosine(::Type{FT}, μ₀) where FT = max(FT(μ₀), sqrt(eps(FT)))
+
+"""
+$(TYPEDSIGNATURES)
+
+Delta-Eddington two-stream coefficients of one layer for the adding method, from its absorption and scattering
+optical depths `τₐ` and `τₛ` and asymmetry factor `𝒢` at the zenith cosine `μ₀` of
+[`shortwave_zenith_cosine`](@ref): the diffuse reflectance and transmittance, the reflectance and transmittance of
+the direct beam into the diffuse streams, and the direct transmittance. A layer depends on no other layer, so the
+coefficients of a column may be computed in any order, or all at once.
+"""
+@inline function shortwave_layer_coefficients(::Type{FT}, μ₀, τₐ, τₛ, 𝒢) where FT
+    τₐ = max(FT(τₐ), zero(FT))
+    τₛ = max(FT(τₛ), zero(FT))
+    τ = τₐ + τₛ
+    ω = ifelse(τ == zero(FT), zero(FT), τₛ / τ)
+    𝒢 = clamp(FT(𝒢), -one(FT), one(FT))
+    return shortwave_two_stream_layer(FT, μ₀, τ, ω, 𝒢)
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Add the `weight`-scaled fluxes of one g point to `flux_up` and `flux_down` (length `Nz + 1`, top down) from the
+layer coefficients in `scratch`: the three sweeps of the two-stream adding method. On entry `scratch.direct_flux`
+holds the direct transmittance of every layer ([`shortwave_layer_coefficients`](@ref)); on return it holds the
+direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_zenith_cosine`](@ref), and
+`direct_albedo` and `diffuse_albedo` are numbers.
+"""
+@inline function shortwave_adding_sweeps!(flux_up, flux_down, weight, μ₀, toa_irradiance, direct_albedo, diffuse_albedo,
+                                          Nz, scratch::ShortwaveColumnScratch)
     FT = eltype(flux_up)
-    μ₀ = max(FT(μ₀), sqrt(eps(FT)))
     incoming_normal = FT(toa_irradiance) / μ₀
     w = FT(weight)
 
@@ -82,19 +106,10 @@ Add the `weight`-scaled fluxes of g point `g` to `flux_up` and `flux_down`
     stack_albedo = scratch.stack_albedo
     source = scratch.source
 
-    # Top down: delta-Eddington two-stream properties of each layer and the
-    # direct beam, attenuated by the direct transmittance of every layer above.
+    # Top down: the direct beam, attenuated by the direct transmittance of every layer above.
     direct_above = incoming_normal
     @inbounds for k in 1:Nz
-        τₐ, τₛ, 𝒢 = layer_optics(g, k)
-        τₐ = max(FT(τₐ), zero(FT))
-        τₛ = max(FT(τₛ), zero(FT))
-        τ = τₐ + τₛ
-        ω = ifelse(τ == zero(FT), zero(FT), τₛ / τ)
-        𝒢 = clamp(FT(𝒢), -one(FT), one(FT))
-        reflectance[k], transmittance[k], direct_reflectance[k], direct_diffuse_transmittance[k], 𝒟 =
-            shortwave_two_stream_layer(FT, μ₀, τ, ω, 𝒢)
-        direct_above *= 𝒟
+        direct_above *= direct_flux[k]
         direct_flux[k] = direct_above
     end
     direct_surface = direct_above
@@ -129,6 +144,32 @@ Add the `weight`-scaled fluxes of g point `g` to `flux_up` and `flux_down`
         flux_down[k + 1] += w * (flux_diffuse + direct_below * μ₀)
         direct_above = direct_below
     end
+
+    return nothing
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+Add the `weight`-scaled fluxes of g point `g` to `flux_up` and `flux_down`
+(length `Nz + 1`, top down), by the two-stream adding method of
+[`streaming_shortwave_fluxes!`](@ref) with scalar `direct_albedo` and
+`diffuse_albedo`; `μ₀` is clamped to `√eps(FT)` here.
+"""
+@inline function add_shortwave_gpoint_fluxes!(flux_up, flux_down, layer_optics, g, weight,
+                                              μ₀, toa_irradiance, direct_albedo, diffuse_albedo,
+                                              Nz, scratch::ShortwaveColumnScratch)
+    FT = eltype(flux_up)
+    μ₀ = shortwave_zenith_cosine(FT, μ₀)
+
+    # Delta-Eddington two-stream properties of each layer
+    @inbounds for k in 1:Nz
+        scratch.reflectance[k], scratch.transmittance[k], scratch.direct_reflectance[k],
+            scratch.direct_diffuse_transmittance[k], scratch.direct_flux[k] =
+            shortwave_layer_coefficients(FT, μ₀, layer_optics(g, k)...)
+    end
+
+    shortwave_adding_sweeps!(flux_up, flux_down, weight, μ₀, toa_irradiance, direct_albedo, diffuse_albedo, Nz, scratch)
 
     return nothing
 end

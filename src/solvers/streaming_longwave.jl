@@ -120,3 +120,35 @@ downward sweep to the upward one. Allocation-free.
 
     return flux_up, flux_down
 end
+
+"""
+$(TYPEDSIGNATURES)
+
+Add the `weight`-scaled no-scattering longwave fluxes of one g point to `flux_up` and `flux_down` (length `Nz + 1`,
+top down) from the coefficients of its layers: the `transmittance` and the upward and downward sources `source_up`
+and `source_down` of every layer, as `no_scattering_longwave_sources` returns them. The column is swept downward
+from `toa_down` and then upward from the surface, where `up = surface_emission + surface_albedo * down`. The layers
+depend on each other only through these two sweeps, so their coefficients may be computed in any order, or all at
+once, and a second surface (another `surface_emission`) needs only the sweeps again.
+"""
+@inline function no_scattering_longwave_sweeps!(flux_up, flux_down, weight, toa_down, surface_emission, surface_albedo,
+                                                Nz, transmittance, source_up, source_down)
+    FT = eltype(flux_up)
+    w = FT(weight)
+
+    down = FT(toa_down)
+    @inbounds flux_down[1] += w * down
+    @inbounds for k in 1:Nz
+        down = down * transmittance[k] + source_down[k]
+        flux_down[k + 1] += w * down
+    end
+
+    up = FT(surface_emission) + FT(surface_albedo) * down
+    @inbounds flux_up[Nz + 1] += w * up
+    @inbounds for k in Nz:-1:1
+        up = up * transmittance[k] + source_up[k]
+        flux_up[k] += w * up
+    end
+
+    return nothing
+end
