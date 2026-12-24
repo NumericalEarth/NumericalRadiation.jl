@@ -40,6 +40,14 @@ Base.@noinline bracket_allocation(grid, x, search) = @allocated NumericalRadiati
         @test bracket_allocation(grid, FT(2), FixedBinarySearch()) == 0
     end
 
+    @testset "brackets on and beyond the end nodes" for FT in (Float32, Float64), search in (BinarySearch(), FixedBinarySearch(), DirectIndexing())
+        grid = FT[1, 2, 3, 4]
+        @test NumericalRadiation.bracket(grid, FT(1), search) === (1, 2, zero(FT))
+        @test NumericalRadiation.bracket(grid, FT(4), search) === (3, 4, one(FT))
+        @test NumericalRadiation.bracket(grid, FT(0), search) === (1, 2, zero(FT))
+        @test NumericalRadiation.bracket(grid, FT(5), search) === (3, 4, one(FT))
+    end
+
     @testset "model selection, adaptation, and optics" for FT in (Float32, Float64), matrix_grid in (false, true)
         dynamic = lookup_model(FT; matrix_temperature_grid=matrix_grid)
         fixed = lookup_model(FT; lookup_search=FixedBinarySearch(), matrix_temperature_grid=matrix_grid)

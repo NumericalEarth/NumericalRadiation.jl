@@ -214,8 +214,10 @@ end
     source = interpolate_source_table(model.longwave_source_table, g, source_bracket)
     # Linear to zero below the first node, as in ecRad; the factor is exactly
     # one on and above the table, so in-range sources are untouched.
+    # A `min` would tie on the first node, where its derivative is not that of either side.
     @inbounds T₁ = model.longwave_source_temperature_grid[begin]
-    return source * min(FT(temperature) / T₁, one(FT))
+    T = FT(temperature)
+    return source * ifelse(T < T₁, T / T₁, one(FT))
 end
 
 """

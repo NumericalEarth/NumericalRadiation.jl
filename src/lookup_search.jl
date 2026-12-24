@@ -41,9 +41,9 @@ struct DirectIndexing <: AbstractLookupSearch end
 @inline bracket(grid, x) = bracket(grid, x, BinarySearch())
 
 @inline function bracket(grid, x, ::BinarySearch)
-    x <= grid[begin] && return firstindex(grid), firstindex(grid) + 1, zero(eltype(grid))
+    x < grid[begin] && return firstindex(grid), firstindex(grid) + 1, zero(eltype(grid))
     last = lastindex(grid)
-    x >= grid[last] && return last - 1, last, one(eltype(grid))
+    x > grid[last] && return last - 1, last, one(eltype(grid))
 
     lower = firstindex(grid)
     upper = last
@@ -74,10 +74,10 @@ end
         lower = ifelse(searching & !left, mid, lower)
     end
     @inbounds weight = (x - grid[lower]) / (grid[upper] - grid[lower])
-    # Preserve the dynamic search's exact endpoint values, including infinities;
-    # a NaN query retains a NaN weight.
-    @inbounds weight = ifelse(x <= grid[begin], zero(eltype(grid)), weight)
-    @inbounds weight = ifelse(x >= grid[end], one(eltype(grid)), weight)
+    # Bound the weight beyond the table, including infinities; on the end nodes it is 0 or 1 without
+    # a bound and keeps its derivative. A NaN query retains a NaN weight.
+    @inbounds weight = ifelse(x < grid[begin], zero(eltype(grid)), weight)
+    @inbounds weight = ifelse(x > grid[end], one(eltype(grid)), weight)
     return lower, upper, weight
 end
 
@@ -89,10 +89,10 @@ end
     # `offset`, so the index enters only as an address: Reactant differentiates a truncated
     # index as if it were the identity, which would cancel the weight's derivative.
     @inbounds weight = (x - grid[i₀]) / (grid[i₀ + 1] - grid[i₀])
-    # Bound the weight at the two ends of the table only: a clamp to [0, 1] would tie at every
-    # interior node, where its reverse derivative is zero.
-    @inbounds weight = ifelse(x <= grid[begin], zero(weight), weight)
-    @inbounds weight = ifelse(x >= grid[end], one(weight), weight)
+    # Bound the weight beyond the two ends of the table only: a clamp to [0, 1] would tie at every
+    # node, where its reverse derivative is zero. On the end nodes the weight is 0 or 1 without a bound.
+    @inbounds weight = ifelse(x < grid[begin], zero(weight), weight)
+    @inbounds weight = ifelse(x > grid[end], one(weight), weight)
     return i₀, i₀ + 1, weight
 end
 
