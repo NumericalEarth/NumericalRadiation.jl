@@ -51,6 +51,7 @@ const REQUIRED_EXPORTS = (
     :gas_optics_stencil,
     :layer_gases,
     :gas_names,
+    :merge_well_mixed_gases,
     :longwave_optical_depth,
     :shortwave_optical_depth,
     :water_vapor_table_optical_depth,

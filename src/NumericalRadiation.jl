@@ -30,6 +30,7 @@ export read_ecckd_definition, summarize_ecckd_definition, validate_ecckd_definit
 export read_ecckd_tabulated_gas_optics, read_reference_ecckd_gas_optics
 export surface_longwave_emission, TabulatedSurfaceEmission, streaming_longwave_fluxes!
 export GasOpticsStencil, gas_optics_stencil, layer_gases, gas_names
+export merge_well_mixed_gases
 export longwave_optical_depth, shortwave_optical_depth, water_vapor_table_optical_depth
 export rayleigh_optical_depth, hydrostatic_air_moles, longwave_source, source_table_bracket
 export ShortwaveColumnScratch, streaming_shortwave_fluxes!
@@ -92,6 +93,7 @@ include("solvers/cloud_overlap_shortwave.jl")
 include("solvers/cloud_overlap_longwave.jl")
 include("gas_optics/ecckd_forward.jl")
 include("gas_optics/ecckd_layer.jl")
+include("gas_optics/well_mixed_gases.jl")
 include("solvers/streaming_longwave.jl")
 include("metrics.jl")
 include("ecckd_radiation.jl")

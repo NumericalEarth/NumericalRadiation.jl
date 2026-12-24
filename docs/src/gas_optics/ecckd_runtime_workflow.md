@@ -74,6 +74,11 @@ search at all; it requires every axis it is used on (vector temperature and
 Planck-source grids, cloud effective radii) to be uniform, and the constructors
 check this.
 
+Gases whose mole fraction relative to dry air is constant can share one table:
+`merge_well_mixed_gases(model, (CO₂ = 420e-6, CH₄ = 1.9e-6))` returns a model whose dry-air
+table includes them. Each merged gas saves four table reads per layer and g point, and
+the optical depths agree to rounding.
+
 The fixed search addresses the batched lookup compilation failure described in
 [issue #30](https://github.com/NumericalEarth/NumericalRadiation.jl/issues/30).
 With it (or `DirectIndexing`), the table lookups also skip bounds checks, whose

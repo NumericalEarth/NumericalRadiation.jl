@@ -225,22 +225,22 @@ $(TYPEDSIGNATURES)
 
 Scalar gas amounts of layer `k` as a `NamedTuple` keyed by `Names` (the
 model's gas names), picked from a column gas container whose entries are
-per-layer vectors or column-wide scalars. A `dry_air` (dry air) entry the
-container carries outside `Names` is kept, since the relative-linear
-convention reads it.
+per-layer vectors or column-wide scalars. A `dry_air` (dry air) and an `H₂O`
+entry the container carries outside `Names` are kept, since the relative-linear
+convention and the H₂O table read them.
 """
 @generated function layer_gases(gases::NamedTuple{Keys}, ::Val{Names}, k) where {Keys, Names}
     picked = collect(Names)
-    :dry_air in Keys && !(:dry_air in Names) && push!(picked, :dry_air)
+    for name in (:dry_air, :H₂O)
+        name in Keys && !(name in Names) && push!(picked, name)
+    end
     values = [:(gas_value(gases, $(QuoteNode(name)), k)) for name in picked]
     return :(NamedTuple{$(Tuple(picked))}(($(values...),)))
 end
 
 @inline function layer_gases(gases, ::Val{Names}, k) where Names
     picked = NamedTuple{Names}(map(name -> gas_value(gases, name, k), Names))
-    if has_gas(gases, :dry_air) && !(:dry_air in Names)
-        return merge(picked, (; dry_air=gas_value(gases, :dry_air, k)))
-    else
-        return picked
-    end
+    has_gas(gases, :dry_air) && !(:dry_air in Names) && (picked = merge(picked, (; dry_air = gas_value(gases, :dry_air, k))))
+    has_gas(gases, :H₂O) && !(:H₂O in Names) && (picked = merge(picked, (; H₂O = gas_value(gases, :H₂O, k))))
+    return picked
 end
