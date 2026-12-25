@@ -1335,4 +1335,41 @@ Base.@noinline measure_streaming_shortwave(up, down, layer_optics, μ₀, toa, �
     @test view_up == up && view_down == down
 end
 
+
+# A flux vector that stores the interfaces below the first `unstored` ones only, as a host with layers above its grid keeps
+struct LowerInterfaces{FT} <: AbstractVector{FT}
+    data::Vector{FT}
+    unstored::Int
+end
+
+Base.size(flux::LowerInterfaces) = (length(flux.data) + flux.unstored,)
+Base.getindex(flux::LowerInterfaces, k::Int) = flux.data[k - flux.unstored]
+stored(flux::Vector) = flux
+stored(flux::LowerInterfaces) = flux.data
+NumericalRadiation.unstored_interfaces(flux::LowerInterfaces) = flux.unstored
+NumericalRadiation.set_flux!(flux::LowerInterfaces, k, value) = (flux.data[k - flux.unstored] = value)
+NumericalRadiation.add_flux!(flux::LowerInterfaces, k, value) = (flux.data[k - flux.unstored] += value)
+
+@testset "Fluxes of the lower interfaces only, $FT" for FT in (Float32, Float64)
+    Nz = 12
+    weights = FT[0.4, 0.6]
+    layer(k) = FT(0.3 + 0.2 * sin(3k)), FT(200 + 9k), FT(209 + 9k)
+    longwave_layer(g, k) = layer(k)
+    shortwave_layer(g, k) = (FT(0.1g + 0.05k), FT(0.7), FT(0.6))
+
+    function fluxes(flux_vector)
+        up, down = flux_vector(), flux_vector()
+        streaming_longwave_fluxes!(up, down, longwave_layer, FT[380, 390], FT(0.02), FT(1), weights, 2, Nz, zeros(FT, Nz), zeros(FT, Nz))
+        longwave = copy.(stored.((up, down)))
+        streaming_shortwave_fluxes!(up, down, shortwave_layer, FT(0.4), FT(1361), FT(0.1), FT(0.2), weights, 2, Nz,
+                                    ShortwaveColumnScratch(FT, Nz))
+        return (longwave..., stored(up), stored(down))
+    end
+
+    all_interfaces = fluxes(() -> zeros(FT, Nz + 1))
+    for unstored in (0, 1, 2, 5, Nz)
+        lower_interfaces = fluxes(() -> LowerInterfaces(zeros(FT, Nz + 1 - unstored), unstored))
+        @test all(full[unstored + 1:end] == lower for (full, lower) in zip(all_interfaces, lower_interfaces))
+    end
+end
 end # module TestStreaming

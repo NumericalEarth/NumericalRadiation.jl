@@ -116,11 +116,18 @@ downward sweep to the upward one. Allocation-free.
         # transmittance and upward source for the sweep back up.
         down = FT(toa_down)
         unstored == 0 && add_flux!(flux_down, 1, w * down)
-        for k in 1:Nz
+        for k in 1:unstored - 1
             τ, Bₖ, Bₖ₊₁ = layer_optics(g, k)
             transmittance[k], source_up[k], source_down = no_scattering_longwave_sources(FT, τ, Bₖ, Bₖ₊₁)
             down = down * transmittance[k] + source_down
-            k >= unstored && add_flux!(flux_down, k + 1, w * down)
+        end
+        # The layers above a stored interface have a loop of their own: from a store that depends on the layer, Reactant makes
+        # an update of a padded copy of the fluxes, which moves whole arrays between devices
+        for k in max(unstored, 1):Nz
+            τ, Bₖ, Bₖ₊₁ = layer_optics(g, k)
+            transmittance[k], source_up[k], source_down = no_scattering_longwave_sources(FT, τ, Bₖ, Bₖ₊₁)
+            down = down * transmittance[k] + source_down
+            add_flux!(flux_down, k + 1, w * down)
         end
 
         # Upward sweep from the surface: emission plus the reflected
@@ -155,9 +162,12 @@ once, and a second surface (another `surface_emission`) needs only the sweeps ag
     down = FT(toa_down)
     unstored = unstored_interfaces(flux_up)
     unstored == 0 && add_flux!(flux_down, 1, w * down)
-    @inbounds for k in 1:Nz
+    @inbounds for k in 1:unstored - 1
         down = down * transmittance[k] + source_down[k]
-        k >= unstored && add_flux!(flux_down, k + 1, w * down)
+    end
+    @inbounds for k in max(unstored, 1):Nz # a loop of its own: see `streaming_longwave_fluxes!`
+        down = down * transmittance[k] + source_down[k]
+        add_flux!(flux_down, k + 1, w * down)
     end
 
     up = FT(surface_emission) + FT(surface_albedo) * down
