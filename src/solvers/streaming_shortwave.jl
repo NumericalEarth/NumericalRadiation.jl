@@ -118,7 +118,8 @@ direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_z
     # stack below each interface, starting from the surface.
     @inbounds stack_albedo[Nz + 1] = FT(diffuse_albedo)
     @inbounds source[Nz + 1] = FT(direct_albedo) * direct_surface * μ₀
-    @inbounds for k in Nz:-1:1
+    @inbounds for n in 1:Nz # counting upwards: see `no_scattering_longwave_sweeps!`
+        k = Nz + 1 - n
         below = stack_albedo[k + 1]
         inverse_denominator = inv(one(FT) - below * reflectance[k])
         stack_albedo[k] = reflectance[k] + transmittance[k] * transmittance[k] * below * inverse_denominator

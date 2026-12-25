@@ -112,7 +112,8 @@ downward sweep to the upward one. Allocation-free.
         # downwelling flux that just arrived there.
         up = FT(surface_emission[g]) + FT(surface_albedo) * down
         flux_up[Nz + 1] += w * up
-        for k in Nz:-1:1
+        for n in 1:Nz # counting upwards: see `no_scattering_longwave_sweeps!`
+            k = Nz + 1 - n
             up = up * transmittance[k] + source_up[k]
             flux_up[k] += w * up
         end
@@ -145,7 +146,10 @@ once, and a second surface (another `surface_emission`) needs only the sweeps ag
 
     up = FT(surface_emission) + FT(surface_albedo) * down
     @inbounds flux_up[Nz + 1] += w * up
-    @inbounds for k in Nz:-1:1
+    # The counter runs upwards: from a loop that counts down, Reactant makes gathers with one linear index, which move whole
+    # arrays between devices although every column is local
+    @inbounds for n in 1:Nz
+        k = Nz + 1 - n
         up = up * transmittance[k] + source_up[k]
         flux_up[k] += w * up
     end
