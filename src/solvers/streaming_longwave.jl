@@ -66,6 +66,19 @@ end
 """
 $(TYPEDSIGNATURES)
 
+The number of interfaces at the top of a column whose fluxes `flux` does not store, zero for an array. The streaming
+solvers sweep the layers above the first stored interface without adding to `flux`. A flux vector that stores only the
+lower part of a column adds a method here, and to `set_flux!` and `add_flux!`, which the solvers call for the stored
+interfaces only: no index then has to be clamped, which keeps the sweeps of a column local under Reactant.
+"""
+@inline unstored_interfaces(flux) = 0
+
+@inline set_flux!(flux, k, value) = @inbounds flux[k] = value
+@inline add_flux!(flux, k, value) = @inbounds flux[k] += value
+
+"""
+$(TYPEDSIGNATURES)
+
 No-scattering longwave interface fluxes of one column, streamed over g
 points and accumulated into `flux_up` and `flux_down` (length `Nz + 1`,
 top-down, interface 1 at the top of the atmosphere; both are zeroed here).
@@ -89,9 +102,11 @@ downward sweep to the upward one. Allocation-free.
                                             weights, Ng, Nz, transmittance, source_up)
     FT = eltype(flux_up)
 
-    @inbounds for k in 1:Nz + 1
-        flux_up[k] = zero(FT)
-        flux_down[k] = zero(FT)
+    unstored = unstored_interfaces(flux_up)
+
+    for k in unstored + 1:Nz + 1
+        set_flux!(flux_up, k, zero(FT))
+        set_flux!(flux_down, k, zero(FT))
     end
 
     @inbounds for g in 1:Ng
@@ -100,22 +115,22 @@ downward sweep to the upward one. Allocation-free.
         # Downward sweep from the top of the atmosphere, keeping each layer's
         # transmittance and upward source for the sweep back up.
         down = FT(toa_down)
-        flux_down[1] += w * down
+        unstored == 0 && add_flux!(flux_down, 1, w * down)
         for k in 1:Nz
             τ, Bₖ, Bₖ₊₁ = layer_optics(g, k)
             transmittance[k], source_up[k], source_down = no_scattering_longwave_sources(FT, τ, Bₖ, Bₖ₊₁)
             down = down * transmittance[k] + source_down
-            flux_down[k + 1] += w * down
+            k >= unstored && add_flux!(flux_down, k + 1, w * down)
         end
 
         # Upward sweep from the surface: emission plus the reflected
         # downwelling flux that just arrived there.
         up = FT(surface_emission[g]) + FT(surface_albedo) * down
-        flux_up[Nz + 1] += w * up
-        for n in 1:Nz # counting upwards: see `no_scattering_longwave_sweeps!`
+        add_flux!(flux_up, Nz + 1, w * up)
+        for n in 1:Nz - unstored # counting upwards: see `no_scattering_longwave_sweeps!`
             k = Nz + 1 - n
             up = up * transmittance[k] + source_up[k]
-            flux_up[k] += w * up
+            add_flux!(flux_up, k, w * up)
         end
     end
 
@@ -138,20 +153,21 @@ once, and a second surface (another `surface_emission`) needs only the sweeps ag
     w = FT(weight)
 
     down = FT(toa_down)
-    @inbounds flux_down[1] += w * down
+    unstored = unstored_interfaces(flux_up)
+    unstored == 0 && add_flux!(flux_down, 1, w * down)
     @inbounds for k in 1:Nz
         down = down * transmittance[k] + source_down[k]
-        flux_down[k + 1] += w * down
+        k >= unstored && add_flux!(flux_down, k + 1, w * down)
     end
 
     up = FT(surface_emission) + FT(surface_albedo) * down
-    @inbounds flux_up[Nz + 1] += w * up
+    add_flux!(flux_up, Nz + 1, w * up)
     # The counter runs upwards: from a loop that counts down, Reactant makes gathers with one linear index, which move whole
     # arrays between devices although every column is local
-    @inbounds for n in 1:Nz
+    @inbounds for n in 1:Nz - unstored
         k = Nz + 1 - n
         up = up * transmittance[k] + source_up[k]
-        flux_up[k] += w * up
+        add_flux!(flux_up, k, w * up)
     end
 
     return nothing

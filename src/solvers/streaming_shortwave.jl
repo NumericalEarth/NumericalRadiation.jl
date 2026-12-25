@@ -139,16 +139,21 @@ with the direct flux at the top of the layer. `μ₀` is the cosine of [`shortwa
     # Top down: downward diffuse flux through the stack, then the interface
     # fluxes. The denominator is recomputed rather than stored.
     flux_diffuse = zero(FT)
-    @inbounds flux_up[1] += w * source[1]
-    @inbounds flux_down[1] += w * (incoming_normal * μ₀)
+    unstored = unstored_interfaces(flux_up)
+    if unstored == 0
+        add_flux!(flux_up, 1, w * @inbounds(source[1]))
+        add_flux!(flux_down, 1, w * (incoming_normal * μ₀))
+    end
     @inbounds for k in 1:Nz
         below = stack_albedo[k + 1]
         inverse_denominator = inv(one(FT) - below * reflectance[k])
         flux_diffuse = (transmittance[k] * flux_diffuse +
                         reflectance[k] * source[k + 1] +
                         direct_diffuse_transmittance[k]) * inverse_denominator
-        flux_up[k + 1] += w * (below * flux_diffuse + source[k + 1])
-        flux_down[k + 1] += w * (flux_diffuse + direct_flux[k] * μ₀)
+        if k >= unstored
+            add_flux!(flux_up, k + 1, w * (below * flux_diffuse + source[k + 1]))
+            add_flux!(flux_down, k + 1, w * (flux_diffuse + direct_flux[k] * μ₀))
+        end
     end
 
     return nothing
@@ -211,9 +216,9 @@ Allocation-free; `scratch` may hold views into a host's own arrays.
                                              direct_albedo, diffuse_albedo, weights, Ng, Nz,
                                              scratch::ShortwaveColumnScratch)
     FT = eltype(flux_up)
-    @inbounds for k in 1:Nz + 1
-        flux_up[k] = zero(FT)
-        flux_down[k] = zero(FT)
+    for k in unstored_interfaces(flux_up) + 1:Nz + 1
+        set_flux!(flux_up, k, zero(FT))
+        set_flux!(flux_down, k, zero(FT))
     end
     for g in 1:Ng
         add_shortwave_gpoint_fluxes!(flux_up, flux_down, layer_optics, g, @inbounds(weights[g]), μ₀, toa_irradiance,
