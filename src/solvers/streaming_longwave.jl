@@ -162,12 +162,9 @@ once, and a second surface (another `surface_emission`) needs only the sweeps ag
     down = FT(toa_down)
     unstored = unstored_interfaces(flux_up)
     unstored == 0 && add_flux!(flux_down, 1, w * down)
-    @inbounds for k in 1:unstored - 1
+    @inbounds for k in 1:Nz # one loop: from two, Reactant gathers the stored coefficients of all columns
         down = down * transmittance[k] + source_down[k]
-    end
-    @inbounds for k in max(unstored, 1):Nz # a loop of its own: see `streaming_longwave_fluxes!`
-        down = down * transmittance[k] + source_down[k]
-        add_flux!(flux_down, k + 1, w * down)
+        k >= unstored && add_flux!(flux_down, k + 1, w * down)
     end
 
     up = FT(surface_emission) + FT(surface_albedo) * down
