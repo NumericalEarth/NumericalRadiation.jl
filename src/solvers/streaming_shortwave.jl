@@ -89,7 +89,8 @@ $(TYPEDSIGNATURES)
 Add the `weight`-scaled fluxes of one g point to `flux_up` and `flux_down` (length `Nz + 1`, top down) from the
 layer coefficients in `scratch`: the three sweeps of the two-stream adding method. On entry `scratch.direct_flux`
 holds the direct transmittance of every layer ([`shortwave_layer_coefficients`](@ref)); on return it holds the
-direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_zenith_cosine`](@ref), and
+direct flux at the bottom of every layer. `scratch.direct_diffuse_transmittance` is overwritten too, with its product
+with the direct flux at the top of the layer. `μ₀` is the cosine of [`shortwave_zenith_cosine`](@ref), and
 `direct_albedo` and `diffuse_albedo` are numbers.
 """
 @inline function shortwave_adding_sweeps!(flux_up, flux_down, weight, μ₀, toa_irradiance, direct_albedo, diffuse_albedo,
@@ -106,9 +107,12 @@ direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_z
     stack_albedo = scratch.stack_albedo
     source = scratch.source
 
-    # Top down: the direct beam, attenuated by the direct transmittance of every layer above.
+    # Top down: the direct beam, attenuated by the direct transmittance of every layer above. `source` holds the beam at
+    # the top of layer k until the next sweep has used it: no sweep then reads the layer above, or carries a value loaded
+    # from there. Both make Reactant index whole arrays, which moves them between devices.
     direct_above = incoming_normal
     @inbounds for k in 1:Nz
+        source[k] = direct_above
         direct_above *= direct_flux[k]
         direct_flux[k] = direct_above
     end
@@ -116,16 +120,20 @@ direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_z
 
     # Bottom up (adding): diffuse albedo and upward diffuse source of the
     # stack below each interface, starting from the surface.
-    @inbounds stack_albedo[Nz + 1] = FT(diffuse_albedo)
-    @inbounds source[Nz + 1] = FT(direct_albedo) * direct_surface * μ₀
+    below = FT(diffuse_albedo)
+    source_below = FT(direct_albedo) * direct_surface * μ₀
+    @inbounds stack_albedo[Nz + 1] = below
+    @inbounds source[Nz + 1] = source_below
     @inbounds for n in 1:Nz # counting upwards: see `no_scattering_longwave_sweeps!`
         k = Nz + 1 - n
-        below = stack_albedo[k + 1]
+        direct_above = source[k]
         inverse_denominator = inv(one(FT) - below * reflectance[k])
-        stack_albedo[k] = reflectance[k] + transmittance[k] * transmittance[k] * below * inverse_denominator
-        direct_above = ifelse(k == 1, incoming_normal, direct_flux[max(k - 1, 1)])
-        upward_below = source[k + 1] + below * direct_diffuse_transmittance[k] * direct_above
-        source[k] = direct_reflectance[k] * direct_above + transmittance[k] * upward_below * inverse_denominator
+        upward_below = source_below + below * direct_diffuse_transmittance[k] * direct_above
+        source_below = direct_reflectance[k] * direct_above + transmittance[k] * upward_below * inverse_denominator
+        below = reflectance[k] + transmittance[k] * transmittance[k] * below * inverse_denominator
+        source[k] = source_below
+        stack_albedo[k] = below
+        direct_diffuse_transmittance[k] *= direct_above
     end
 
     # Top down: downward diffuse flux through the stack, then the interface
@@ -136,10 +144,9 @@ direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_z
     @inbounds for k in 1:Nz
         below = stack_albedo[k + 1]
         inverse_denominator = inv(one(FT) - below * reflectance[k])
-        direct_above = ifelse(k == 1, incoming_normal, direct_flux[max(k - 1, 1)]) # not carried from the last layer, as above
         flux_diffuse = (transmittance[k] * flux_diffuse +
                         reflectance[k] * source[k + 1] +
-                        direct_diffuse_transmittance[k] * direct_above) * inverse_denominator
+                        direct_diffuse_transmittance[k]) * inverse_denominator
         flux_up[k + 1] += w * (below * flux_diffuse + source[k + 1])
         flux_down[k + 1] += w * (flux_diffuse + direct_flux[k] * μ₀)
     end
