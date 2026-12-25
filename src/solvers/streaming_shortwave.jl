@@ -132,17 +132,15 @@ direct flux at the bottom of every layer. `μ₀` is the cosine of [`shortwave_z
     flux_diffuse = zero(FT)
     @inbounds flux_up[1] += w * source[1]
     @inbounds flux_down[1] += w * (incoming_normal * μ₀)
-    direct_above = incoming_normal
     @inbounds for k in 1:Nz
         below = stack_albedo[k + 1]
         inverse_denominator = inv(one(FT) - below * reflectance[k])
-        direct_below = direct_flux[k]
+        direct_above = ifelse(k == 1, incoming_normal, direct_flux[max(k - 1, 1)]) # not carried from the last layer, as above
         flux_diffuse = (transmittance[k] * flux_diffuse +
                         reflectance[k] * source[k + 1] +
                         direct_diffuse_transmittance[k] * direct_above) * inverse_denominator
         flux_up[k + 1] += w * (below * flux_diffuse + source[k + 1])
-        flux_down[k + 1] += w * (flux_diffuse + direct_below * μ₀)
-        direct_above = direct_below
+        flux_down[k + 1] += w * (flux_diffuse + direct_flux[k] * μ₀)
     end
 
     return nothing
