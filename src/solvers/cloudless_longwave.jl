@@ -334,6 +334,7 @@ function radiative_fluxes!(fluxes::RadiativeFluxes,
         gpoint_down = zeros(FT, Nz + 1)
         transmittance = zeros(FT, Nz)
         source_up = zeros(FT, Nz)
+        downwelling = zeros(FT, Nz)
         for g in 1:number_of_gpoints(optics)
             w = FT(optics.weights[g])
             streaming_longwave_fluxes!(gpoint_up, gpoint_down,
@@ -341,7 +342,7 @@ function radiative_fluxes!(fluxes::RadiativeFluxes,
                                        BoundarySurfaceEmission(boundary_conditions, g),
                                        surface_longwave_albedo(boundary_conditions, g),
                                        boundary_conditions.toa_longwave_down,
-                                       (w,), 1, Nz, transmittance, source_up)
+                                       (w,), 1, Nz, transmittance, source_up, downwelling)
             fluxes.longwave_up .+= gpoint_up
             fluxes.longwave_down .+= gpoint_down
         end

@@ -120,14 +120,14 @@ end
     return τₐ, τₛ, zero(τₛ)
 end
 
-@kernel function _longwave_columns!(flux_up, flux_down, transmittance, source_up, model, state)
+@kernel function _longwave_columns!(flux_up, flux_down, transmittance, source_up, downwelling, model, state)
     c = @index(Global, Linear)
     Nz = size(state.pressure, 2)
     optics = ColumnOptics{:longwave}(model, state, c)
     @inbounds emission = TabulatedSurfaceEmission(model, state.interface_temperatures[c, Nz + 1]; emissivity = 0.98)
     streaming_longwave_fluxes!(view(flux_up, c, :), view(flux_down, c, :), optics, emission, 0.02, 0,
                                model.longwave_weights, length(model.longwave_weights), Nz,
-                               view(transmittance, c, :), view(source_up, c, :))
+                               view(transmittance, c, :), view(source_up, c, :), view(downwelling, c, :))
 end
 
 @kernel function _shortwave_columns!(flux_up, flux_down, layer_scratch, interface_scratch, model, state)
@@ -140,9 +140,10 @@ end
                                 model.shortwave_weights, length(model.shortwave_weights), Nz, scratch)
 end
 
-function longwave_columns!(flux_up, flux_down, transmittance, source_up, model, state)
+function longwave_columns!(flux_up, flux_down, transmittance, source_up, downwelling, model, state)
     backend = KernelAbstractions.get_backend(flux_up)
-    _longwave_columns!(backend)(flux_up, flux_down, transmittance, source_up, model, state; ndrange = size(flux_up, 1))
+    _longwave_columns!(backend)(flux_up, flux_down, transmittance, source_up, downwelling, model, state;
+                                ndrange = size(flux_up, 1))
     return nothing
 end
 
@@ -154,12 +155,13 @@ end
 
 function longwave_storage(FT, Nc, Nz)
     return (flux_up = zeros(FT, Nc, Nz + 1), flux_down = zeros(FT, Nc, Nz + 1),
-            transmittance = zeros(FT, Nc, Nz), source_up = zeros(FT, Nc, Nz))
+            transmittance = zeros(FT, Nc, Nz), source_up = zeros(FT, Nc, Nz), downwelling = zeros(FT, Nc, Nz))
 end
 
 # The outgoing longwave radiation summed over the columns
 function outgoing_longwave(storage, model, state)
-    longwave_columns!(storage.flux_up, storage.flux_down, storage.transmittance, storage.source_up, model, state)
+    longwave_columns!(storage.flux_up, storage.flux_down, storage.transmittance, storage.source_up, storage.downwelling,
+                      model, state)
     return sum(view(storage.flux_up, :, 1))
 end
 

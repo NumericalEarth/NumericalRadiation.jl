@@ -132,7 +132,7 @@ function longwave_fluxes(::Type{FT}, layer_optics, surface_emission, surface_alb
     source_up = zeros(FT, Nz)
     streaming_longwave_fluxes!(flux_up, flux_down, layer_optics, surface_emission,
                                FT(surface_albedo), FT(toa_down), weights, length(weights),
-                               Nz, transmittance, source_up)
+                               Nz, transmittance, source_up, zeros(FT, Nz))
     return flux_up, flux_down
 end
 

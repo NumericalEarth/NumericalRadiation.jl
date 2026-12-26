@@ -753,7 +753,7 @@ function stream_longwave(FT, layer_optics, surface_emission, surface_albedo, toa
     up = zeros(FT, Nz + 1)
     down = zeros(FT, Nz + 1)
     streaming_longwave_fluxes!(up, down, layer_optics, surface_emission, surface_albedo, toa_down,
-                               weights, Ng, Nz, zeros(FT, Nz), zeros(FT, Nz))
+                               weights, Ng, Nz, zeros(FT, Nz), zeros(FT, Nz), zeros(FT, Nz))
     return up, down
 end
 
@@ -984,8 +984,8 @@ end
     end
 end
 
-Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz, transmittance, source_up) =
-    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz, transmittance, source_up)
+Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz, scratch...) =
+    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz, scratch...)
 Base.@noinline measure_surface_emission(model, T, ε) = @allocated TabulatedSurfaceEmission(model, T; emissivity=ε)
 Base.@noinline measure_surface_index(surface, g) = @allocated surface[g]
 
@@ -1008,9 +1008,11 @@ Base.@noinline measure_surface_index(surface, g) = @allocated surface[g]
         down = zeros(FT, Ncolumns, Nz + 1)
         transmittance = zeros(FT, Ncolumns, Nz)
         source_up = zeros(FT, Ncolumns, Nz)
+        downwelling = zeros(FT, Ncolumns, Nz)
         c = 2
         args = (view(up, c, :), view(down, c, :), layer, surface, FT(0.02), zero(FT),
-                model.longwave_weights, Ng, Nz, view(transmittance, c, :), view(source_up, c, :))
+                model.longwave_weights, Ng, Nz, view(transmittance, c, :), view(source_up, c, :),
+                view(downwelling, c, :))
         @inferred streaming_longwave_fluxes!(args...)
         for _ in 1:2   # compile, then measure
             @test measure_streaming_longwave(args...) == 0
@@ -1359,7 +1361,8 @@ NumericalRadiation.add_flux!(flux::LowerInterfaces, k, value) = (flux.data[k - f
 
     function fluxes(flux_vector)
         up, down = flux_vector(), flux_vector()
-        streaming_longwave_fluxes!(up, down, longwave_layer, FT[380, 390], FT(0.02), FT(1), weights, 2, Nz, zeros(FT, Nz), zeros(FT, Nz))
+        streaming_longwave_fluxes!(up, down, longwave_layer, FT[380, 390], FT(0.02), FT(1), weights, 2, Nz,
+                                   zeros(FT, Nz), zeros(FT, Nz), zeros(FT, Nz))
         longwave = copy.(stored.((up, down)))
         streaming_shortwave_fluxes!(up, down, shortwave_layer, FT(0.4), FT(1361), FT(0.1), FT(0.2), weights, 2, Nz,
                                     ShortwaveColumnScratch(FT, Nz))
