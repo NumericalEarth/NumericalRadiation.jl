@@ -131,7 +131,7 @@ function streaming_matches_array(gas_model, atmosphere, cloud, aerosol)
     longwave_up, longwave_down = zeros(Nz + 1), zeros(Nz + 1)
     streaming_longwave_fluxes!(longwave_up, longwave_down, LongwaveMatrixOptics(longwave),
                                surface_emission, longwave_albedo, 0.0,
-                               longwave.weights, Ngˡʷ, Nz, zeros(Nz), zeros(Nz), zeros(Nz))
+                               longwave.weights, Ngˡʷ, Nz, zeros(Nz), zeros(Nz))
     shortwave_up, shortwave_down = zeros(Nz + 1), zeros(Nz + 1)
     streaming_shortwave_fluxes!(shortwave_up, shortwave_down, ShortwaveMatrixOptics(shortwave),
                                 μ₀, toa_irradiance, shortwave_albedo, shortwave_albedo,

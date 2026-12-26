@@ -754,6 +754,13 @@ function stream_longwave(FT, layer_optics, surface_emission, surface_albedo, toa
     down = zeros(FT, Nz + 1)
     streaming_longwave_fluxes!(up, down, layer_optics, surface_emission, surface_albedo, toa_down,
                                weights, Ng, Nz, zeros(FT, Nz), zeros(FT, Nz), zeros(FT, Nz))
+
+    # The method without the third scratch vector gives the same fluxes
+    up_2, down_2 = zero(up), zero(down)
+    streaming_longwave_fluxes!(up_2, down_2, layer_optics, surface_emission, surface_albedo, toa_down,
+                               weights, Ng, Nz, zeros(FT, Nz), zeros(FT, Nz))
+    @test up_2 == up
+    @test down_2 == down
     return up, down
 end
 
@@ -984,10 +991,10 @@ end
     end
 end
 
-Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz,
-                                                    transmittance, source_up, downwelling) =
-    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz,
-                                          transmittance, source_up, downwelling)
+Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz, transmittance, source_up) =
+    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz, transmittance, source_up)
+Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz, transmittance, source_up, downwelling) =
+    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz, transmittance, source_up, downwelling)
 Base.@noinline measure_surface_emission(model, T, ε) = @allocated TabulatedSurfaceEmission(model, T; emissivity=ε)
 Base.@noinline measure_surface_index(surface, g) = @allocated surface[g]
 
@@ -1016,8 +1023,10 @@ Base.@noinline measure_surface_index(surface, g) = @allocated surface[g]
                 model.longwave_weights, Ng, Nz, view(transmittance, c, :), view(source_up, c, :),
                 view(downwelling, c, :))
         @inferred streaming_longwave_fluxes!(args...)
+        @inferred streaming_longwave_fluxes!(args[1:end-1]...)
         for _ in 1:2   # compile, then measure
             @test measure_streaming_longwave(args...) == 0
+            @test measure_streaming_longwave(args[1:end-1]...) == 0
             @test measure_surface_emission(model, FT(290), FT(0.98)) == 0
             @test measure_surface_index(surface, 2) == 0
         end

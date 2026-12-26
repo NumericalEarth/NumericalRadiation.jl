@@ -133,9 +133,11 @@ call back into, each `(g, k)` returning the layer's tuple:
 Planck path with diffusivity `D = 1.66`, swept down from `toa_down` and then up
 from the surface, where `up = surface_emission[g] + surface_albedo * down`.
 The surface source is a [`TabulatedSurfaceEmission`](@ref), which brackets the
-surface temperature once and evaluates `ε B(Tˢ)` lazily per g point. Three
-caller-owned scratch vectors of length `Nz` carry the layer transmittance,
-upward source and entering downward flux between the sweeps.
+surface temperature once and evaluates `ε B(Tˢ)` lazily per g point. Two
+caller-owned scratch vectors of length `Nz` carry the layer transmittance
+and upward source between the sweeps. On sharded grids compiled with Reactant,
+pass a third one for the downward flux entering each layer: the fluxes are the
+same, and no field is gathered from other devices.
 
 [`streaming_shortwave_fluxes!`](@ref) is the two-stream adding method of
 [`CloudlessShortwave`](@ref) with g points streamed: every layer passes
@@ -223,7 +225,7 @@ julia> longwave_up, longwave_down = zeros(Nz + 1), zeros(Nz + 1);
 
 julia> streaming_longwave_fluxes!(longwave_up, longwave_down, LongwaveLayers(model, column),
                                   surface, 0.02, 0.0, model.longwave_weights, 2, Nz,
-                                  zeros(Nz), zeros(Nz), zeros(Nz));
+                                  zeros(Nz), zeros(Nz));
 
 julia> round.(longwave_up; digits=2)
 3-element Vector{Float64}:

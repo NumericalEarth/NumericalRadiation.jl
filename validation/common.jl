@@ -122,7 +122,6 @@ struct ColumnWorkspace{L, S, V, C}
     shortwave :: S
     transmittance :: V
     source_up :: V
-    downwelling :: V
     scratch :: C
 end
 
@@ -134,8 +133,7 @@ function ColumnWorkspace(model, Nz)
                               source_bottom = zeros(FT, Ngˡʷ, Nz),
                               weights = zeros(FT, Ngˡʷ))
     shortwave = ShortwaveOptics(zeros(FT, Ngˢʷ, Nz); weights=zeros(FT, Ngˢʷ))
-    return ColumnWorkspace(longwave, shortwave, zeros(FT, Nz), zeros(FT, Nz), zeros(FT, Nz),
-                           ShortwaveColumnScratch(FT, Nz))
+    return ColumnWorkspace(longwave, shortwave, zeros(FT, Nz), zeros(FT, Nz), ShortwaveColumnScratch(FT, Nz))
 end
 
 """
@@ -164,7 +162,7 @@ function column_fluxes!(workspace::ColumnWorkspace, model, atmosphere;
     streaming_longwave_fluxes!(longwave_up, longwave_down, LongwaveLayerOptics(workspace.longwave),
                                surface_emission, FT(1 - emissivity), zero(FT),
                                model.longwave_weights, length(model.longwave_weights), Nz,
-                               workspace.transmittance, workspace.source_up, workspace.downwelling)
+                               workspace.transmittance, workspace.source_up)
 
     shortwave_up = zeros(FT, Nz + 1, length(cos_zeniths))
     shortwave_down = zeros(FT, Nz + 1, length(cos_zeniths))

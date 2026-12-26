@@ -125,3 +125,46 @@ which adds both fluxes. Allocation-free.
 
     return flux_up, flux_down
 end
+
+"""
+$(TYPEDSIGNATURES)
+
+The same fluxes as with the method that takes `downwelling`, without that scratch vector: the downward
+flux is added in the downward sweep. Prefer the other method for sharded grids compiled with Reactant,
+where this one sends all of `flux_down` between devices for every level.
+"""
+@inline function streaming_longwave_fluxes!(flux_up, flux_down, layer_optics, surface_emission, surface_albedo, toa_down,
+                                            weights, Ng, Nz, transmittance, source_up)
+    FT = eltype(flux_up)
+
+    @inbounds for k in 1:Nz + 1
+        flux_up[k] = zero(FT)
+        flux_down[k] = zero(FT)
+    end
+
+    @inbounds for g in 1:Ng
+        w = FT(weights[g])
+
+        # Downward sweep from the top of the atmosphere, keeping each layer's
+        # transmittance and upward source for the sweep back up.
+        down = FT(toa_down)
+        flux_down[1] += w * down
+        for k in 1:Nz
+            τ, Bₖ, Bₖ₊₁ = layer_optics(g, k)
+            transmittance[k], source_up[k], source_down = no_scattering_longwave_sources(FT, τ, Bₖ, Bₖ₊₁)
+            down = down * transmittance[k] + source_down
+            flux_down[k + 1] += w * down
+        end
+
+        # Upward sweep from the surface: emission plus the reflected
+        # downwelling flux that just arrived there.
+        up = FT(surface_emission[g]) + FT(surface_albedo) * down
+        flux_up[Nz + 1] += w * up
+        for k in Nz:-1:1
+            up = up * transmittance[k] + source_up[k]
+            flux_up[k] += w * up
+        end
+    end
+
+    return flux_up, flux_down
+end
