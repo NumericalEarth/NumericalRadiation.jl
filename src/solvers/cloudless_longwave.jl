@@ -261,6 +261,9 @@ end
 Compute clear-sky longwave interface fluxes from precomputed optical depth and
 source terms. Arrays in `fluxes` are overwritten. The atmosphere argument is
 accepted for interface consistency and is not inspected by this solver.
+
+This solver allocates its work arrays on the CPU. GPU code should call
+[`streaming_longwave_fluxes!`](@ref) inside a kernel, with work arrays of its own.
 """
 function radiative_fluxes!(fluxes::RadiativeFluxes,
                            ::CloudlessLongwave,

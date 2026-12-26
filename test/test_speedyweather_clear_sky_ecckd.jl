@@ -46,9 +46,11 @@ end
     spectral_grid = default_spectral_grid()
     NF = spectral_grid.NF
     radiation = ClearSkyEcCKDRadiation(spectral_grid, "32x32")
-    model = PrimitiveWetModel(spectral_grid; radiation, parameterizations = (:radiation,))
+    model = PrimitiveWetModel(spectral_grid; radiation, parameterizations = (:radiation,),
+                              greenhouse_gases = (; co2 = CO2(spectral_grid, 280)))
     initialize!(model.radiation, model)
     variables = Variables(model)
+    variables.prognostic.greenhouse_gases.co2[] = 280   # ppm; set by the model's own initialize! otherwise
     nlayers = spectral_grid.nlayers
 
     # a realistic column: tropospheric lapse rate, exponentially decaying humidity

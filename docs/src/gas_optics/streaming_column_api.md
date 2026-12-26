@@ -135,7 +135,10 @@ from the surface, where `up = surface_emission[g] + surface_albedo * down`.
 The surface source is a [`TabulatedSurfaceEmission`](@ref), which brackets the
 surface temperature once and evaluates `ε B(Tˢ)` lazily per g point. Two
 caller-owned scratch vectors of length `Nz` carry the layer transmittance
-and upward source between the sweeps.
+and upward source between the sweeps. On sharded grids compiled with Reactant,
+pass a third one for the downward flux entering each layer: the fluxes are the
+same, and the sweep no longer makes every level gather a whole field from other
+devices.
 
 [`streaming_shortwave_fluxes!`](@ref) is the two-stream adding method of
 [`CloudlessShortwave`](@ref) with g points streamed: every layer passes

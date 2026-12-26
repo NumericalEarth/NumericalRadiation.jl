@@ -81,9 +81,57 @@ the surface, where `up = surface_emission[g] + surface_albedo * down`:
 `surface_emission` is indexable per g point with the emissivity already
 included (a [`TabulatedSurfaceEmission`](@ref)) and `surface_albedo` is the
 diffuse longwave surface albedo. Each g point's fluxes are added with
-`weights[g]` for `g in 1:Ng`. `transmittance` and `source_up` are caller
-scratch of length `Nz` that carry the layer coefficients from the
-downward sweep to the upward one. Allocation-free.
+`weights[g]` for `g in 1:Ng`. `transmittance`, `source_up` and `downwelling`
+are caller scratch of length `Nz` that carry the layer coefficients and the
+flux entering each layer from above from the downward sweep to the upward one,
+which adds both fluxes. Allocation-free.
+"""
+@inline function streaming_longwave_fluxes!(flux_up, flux_down, layer_optics, surface_emission, surface_albedo, toa_down,
+                                            weights, Ng, Nz, transmittance, source_up, downwelling)
+    FT = eltype(flux_up)
+
+    @inbounds for k in 1:Nz + 1
+        flux_up[k] = zero(FT)
+        flux_down[k] = zero(FT)
+    end
+
+    @inbounds for g in 1:Ng
+        w = FT(weights[g])
+
+        # Downward sweep from the top of the atmosphere, keeping each layer's transmittance, upward source and
+        # entering flux for the sweep back up. The fluxes are not added here: Reactant leaves an array that a loop
+        # fills from its last level to its first inside the loop, and then sends all of it between devices in every pass.
+        down = FT(toa_down)
+        for k in 1:Nz
+            τ, Bₖ, Bₖ₊₁ = layer_optics(g, k)
+            transmittance[k], source_up[k], source_down = no_scattering_longwave_sources(FT, τ, Bₖ, Bₖ₊₁)
+            downwelling[k] = down
+            down = down * transmittance[k] + source_down
+        end
+
+        # Upward sweep from the surface: emission plus the reflected
+        # downwelling flux that just arrived there.
+        up = FT(surface_emission[g]) + FT(surface_albedo) * down
+        flux_up[Nz + 1] += w * up
+        flux_down[Nz + 1] += w * down
+        # The counter runs upwards: from a loop that counts down, Reactant makes gathers that move whole arrays between devices
+        for n in 1:Nz
+            k = Nz + 1 - n
+            up = up * transmittance[k] + source_up[k]
+            flux_up[k] += w * up
+            flux_down[k] += w * downwelling[k]
+        end
+    end
+
+    return flux_up, flux_down
+end
+
+"""
+$(TYPEDSIGNATURES)
+
+The same fluxes as with the method that takes `downwelling`, without that scratch vector: the downward
+flux is added in the downward sweep. Prefer the other method for sharded grids compiled with Reactant,
+where this one sends all of `flux_down` between devices for every level.
 """
 @inline function streaming_longwave_fluxes!(flux_up, flux_down, layer_optics, surface_emission, surface_albedo, toa_down,
                                             weights, Ng, Nz, transmittance, source_up)

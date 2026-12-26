@@ -1,12 +1,8 @@
 # Environment of the SpeedyWeather coupling tests (test/test_speedyweather_analytic_band_longwave.jl,
-# test/test_speedyweather_clear_sky_ecckd.jl).
-# Kept apart from test/Project.toml because the coupling needs SpeedyWeather >= 0.23 (the
-# `Radiation` bundle and its NumericalRadiation extension), which is not registered yet and
-# is pulled from its development branch through the [sources] entry below; that needs
-# Julia >= 1.11, whereas the package and its core tests support Julia 1.10. Run with
+# test/test_speedyweather_clear_sky_ecckd.jl). Kept apart from test/Project.toml because the [sources]
+# entry needs Julia >= 1.11, whereas the package and its core tests support Julia 1.10. Run with
 #   julia --project=test/speedyweather -e 'using Pkg; Pkg.instantiate()'
 #   julia --project=test/speedyweather --check-bounds=yes test/speedyweather/runtests.jl
-# Remove the SpeedyWeather source once 0.23 is released.
 
 [deps]
 NCDatasets = "85f8d34a-cbdd-5861-8df4-14fed0d494ab"
@@ -20,7 +16,7 @@ SpeedyTransforms = "ed023a3f-7a3c-42dd-bab6-68c21c8c3105"
 SpeedyWeatherInternals = "34489162-d270-4603-8b96-37b04f830d73"
 
 [compat]
-SpeedyWeather = "0.23"
+SpeedyWeather = "0.26"
 
 [sources]
 NumericalRadiation = {path = "../.."}
