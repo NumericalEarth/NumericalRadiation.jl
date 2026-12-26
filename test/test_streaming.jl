@@ -984,8 +984,10 @@ end
     end
 end
 
-Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz, scratch...) =
-    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz, scratch...)
+Base.@noinline measure_streaming_longwave(up, down, layer, surface, albedo, toa, weights, Ng, Nz,
+                                                    transmittance, source_up, downwelling) =
+    @allocated streaming_longwave_fluxes!(up, down, layer, surface, albedo, toa, weights, Ng, Nz,
+                                          transmittance, source_up, downwelling)
 Base.@noinline measure_surface_emission(model, T, ε) = @allocated TabulatedSurfaceEmission(model, T; emissivity=ε)
 Base.@noinline measure_surface_index(surface, g) = @allocated surface[g]
 
