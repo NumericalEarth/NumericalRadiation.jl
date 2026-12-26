@@ -149,28 +149,31 @@ and `source_down` of every layer, as `no_scattering_longwave_sources` returns th
 from `toa_down` and then upward from the surface, where `up = surface_emission + surface_albedo * down`. The layers
 depend on each other only through these two sweeps, so their coefficients may be computed in any order, or all at
 once, and a second surface (another `surface_emission`) needs only the sweeps again.
+`downwelling` is scratch of length `Nz` for the flux that enters each layer from above, which the upward sweep adds:
+see [`streaming_longwave_fluxes!`](@ref).
 """
 @inline function no_scattering_longwave_sweeps!(flux_up, flux_down, weight, toa_down, surface_emission, surface_albedo,
-                                                Nz, transmittance, source_up, source_down)
+                                                Nz, transmittance, source_up, source_down, downwelling)
     FT = eltype(flux_up)
     w = FT(weight)
 
     down = FT(toa_down)
     unstored = unstored_interfaces(flux_up)
-    unstored == 0 && add_flux!(flux_down, 1, w * down)
     @inbounds for k in 1:Nz # one loop: from two, Reactant gathers the stored coefficients of all columns
+        downwelling[k] = down
         down = down * transmittance[k] + source_down[k]
-        k >= unstored && add_flux!(flux_down, k + 1, w * down)
     end
 
     up = FT(surface_emission) + FT(surface_albedo) * down
     add_flux!(flux_up, Nz + 1, w * up)
+    add_flux!(flux_down, Nz + 1, w * down)
     # The counter runs upwards: from a loop that counts down, Reactant makes gathers with one linear index, which move whole
     # arrays between devices although every column is local
     @inbounds for n in 1:Nz - unstored
         k = Nz + 1 - n
         up = up * transmittance[k] + source_up[k]
         add_flux!(flux_up, k, w * up)
+        add_flux!(flux_down, k, w * downwelling[k])
     end
 
     return nothing
